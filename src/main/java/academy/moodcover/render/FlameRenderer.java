@@ -7,9 +7,16 @@ import academy.moodcover.transform.FlameTransform;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.random.RandomGenerator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
 /** Однопоточный рендерер fractal flame. Прогрев выполняется отдельно от основных итераций. */
 public class FlameRenderer {
+    private static final Logger LOG = LoggerFactory.getLogger(FlameRenderer.class);
+
+    private static final int PROGRESS_STEP = 10;
+    private static final int FULL_PROGRESS = 100;
+
     private static final int WARMUP_STEPS = 20;
     private static final int MAX_WARMUP_ATTEMPTS = 1000;
     private static final double COLOR_BLEND = 0.5;
@@ -36,6 +43,8 @@ public class FlameRenderer {
      * прогрев не расходует. Число попыток каждого прогрева ограничено.
      */
     public PixelBuffer renderBuffer(RenderConfig config, RandomGenerator random) {
+        int nextProgress = PROGRESS_STEP;
+
         validateArguments(config, random);
 
         PixelBuffer buffer = new PixelBuffer(config.width(), config.height());
@@ -49,12 +58,16 @@ public class FlameRenderer {
         int warmupAttempts = 0;
 
         while (iterations < config.iterationCount()) {
+            nextProgress = logProgress(iterations, config.iterationCount(), nextProgress);
+
             boolean warmingUp = warmupRemaining > 0;
 
             if (warmingUp) {
                 if (warmupAttempts >= MAX_WARMUP_ATTEMPTS) {
-                    throw new IllegalStateException(
-                            "Unable to warm up trajectory within %d attempts".formatted(MAX_WARMUP_ATTEMPTS));
+                    throw new IllegalStateException(("Unable to complete trajectory warmup within %d attempts: "
+                                    + "transformations repeatedly produce non-finite coordinates. "
+                                    + "Check affine coefficients and variation weights.")
+                            .formatted(MAX_WARMUP_ATTEMPTS));
                 }
 
                 warmupAttempts++;
@@ -87,6 +100,8 @@ public class FlameRenderer {
             plot(point, colorPosition, config.palette(), viewport, buffer);
         }
 
+        LOG.info("Rendering progress: {}%", FULL_PROGRESS);
+
         return buffer;
     }
 
@@ -117,5 +132,17 @@ public class FlameRenderer {
         int y = viewport.toPixelY(point.y());
 
         buffer.add(x, y, palette.colorAt(colorPosition));
+    }
+
+    private int logProgress(long completed, long total, int nextProgress) {
+        int progress = (int) ((double) completed / (double) total * FULL_PROGRESS);
+
+        if (progress < nextProgress) {
+            return nextProgress;
+        }
+
+        LOG.info("Rendering progress: {}%", progress);
+
+        return (progress / PROGRESS_STEP + 1) * PROGRESS_STEP;
     }
 }
