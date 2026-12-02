@@ -7,11 +7,14 @@ import academy.moodcover.transform.FlameTransform;
 import java.awt.image.BufferedImage;
 import java.util.List;
 import java.util.random.RandomGenerator;
+import org.slf4j.Logger;
+import org.slf4j.LoggerFactory;
 
-/** Однопоточный рендерер fractal flame. Прогрев выполняется отдельно от основных итераций. */
+/** Однопоточный рендерер fractal flame с фиксированным бюджетом вычислений. */
 public class FlameRenderer {
+    private static final Logger LOG = LoggerFactory.getLogger(FlameRenderer.class);
+
     private static final int WARMUP_STEPS = 20;
-    private static final int MAX_WARMUP_ATTEMPTS = 1000;
     private static final double COLOR_BLEND = 0.5;
 
     private final ImageConverter imageConverter;
@@ -32,8 +35,8 @@ public class FlameRenderer {
     }
 
     /**
-     * Возвращает буфер попаданий без преобразования в изображение. Некорректный основной шаг расходует итерацию,
-     * прогрев не расходует. Число попыток каждого прогрева ограничено.
+     * Возвращает буфер накопленных попаданий. Первые 20 попыток выполняются сверх основного бюджета. Повторный прогрев
+     * и некорректные шаги расходуют основной бюджет. После его исчерпания возвращается накопленный результат.
      */
     public PixelBuffer renderBuffer(RenderConfig config, RandomGenerator random) {
         validateArguments(config, random);
@@ -44,47 +47,34 @@ public class FlameRenderer {
 
         Point point = randomPoint(random);
         double colorPosition = random.nextDouble();
-        long iterations = 0;
         int warmupRemaining = WARMUP_STEPS;
-        int warmupAttempts = 0;
+        boolean encounteredInvalidPoint = false;
 
-        while (iterations < config.iterationCount()) {
-            boolean warmingUp = warmupRemaining > 0;
-
-            if (warmingUp) {
-                if (warmupAttempts >= MAX_WARMUP_ATTEMPTS) {
-                    throw new IllegalStateException(
-                            "Unable to warm up trajectory within %d attempts".formatted(MAX_WARMUP_ATTEMPTS));
-                }
-
-                warmupAttempts++;
-            } else {
-                iterations++;
-            }
-
+        for (long step = -WARMUP_STEPS; step < config.iterationCount(); step++) {
             FlameTransform transform = transforms.get(random.nextInt(transforms.size()));
 
             point = transform.apply(point, random);
             colorPosition = (colorPosition + transform.colorPosition()) * COLOR_BLEND;
 
             if (!isFinite(point)) {
+                encounteredInvalidPoint = true;
                 point = randomPoint(random);
                 colorPosition = random.nextDouble();
                 warmupRemaining = WARMUP_STEPS;
                 continue;
             }
 
-            if (warmingUp) {
+            if (warmupRemaining > 0) {
                 warmupRemaining--;
-
-                if (warmupRemaining == 0) {
-                    warmupAttempts = 0;
-                }
-
                 continue;
             }
 
             plot(point, colorPosition, config.palette(), viewport, buffer);
+        }
+
+        if (encounteredInvalidPoint) {
+            LOG.warn("Non-finite coordinates encountered; trajectories were restarted. "
+                    + "Some rendering attempts produced no samples.");
         }
 
         return buffer;
