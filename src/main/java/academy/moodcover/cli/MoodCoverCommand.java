@@ -12,7 +12,11 @@ import org.jspecify.annotations.Nullable;
 import picocli.CommandLine;
 
 /** Получает параметры CLI и передаёт их сервису запуска. */
-@CommandLine.Command(name = "mood-cover", mixinStandardHelpOptions = true)
+@CommandLine.Command(
+    name = "mood-cover",
+    mixinStandardHelpOptions = true,
+    version = "mood-cover 1.0.0"
+)
 public class MoodCoverCommand implements Callable<Integer> {
     @Nullable
     @CommandLine.Option(names = "--width")
