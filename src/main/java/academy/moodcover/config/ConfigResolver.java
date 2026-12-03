@@ -88,10 +88,19 @@ public class ConfigResolver {
     }
 
     private Variation createVariation(List<FunctionSpec> functions) {
-        List<WeightedVariation> variations = functions.stream()
-                .map(spec -> new WeightedVariation(
-                        VariationType.fromName(spec.name()).create(), spec.weight()))
-                .toList();
+        List<WeightedVariation> variations = new ArrayList<>();
+
+        for (FunctionSpec spec : functions) {
+            VariationType type = VariationType.fromName(spec.name());
+            double weight = spec.weight();
+
+            if (!Double.isFinite(weight) || weight <= 0) {
+                throw new UserInputException(
+                        "Weight for transformation '%s' must be finite and positive".formatted(spec.name()));
+            }
+
+            variations.add(new WeightedVariation(type.create(), weight));
+        }
 
         return new WeightedVariationSum(variations);
     }
