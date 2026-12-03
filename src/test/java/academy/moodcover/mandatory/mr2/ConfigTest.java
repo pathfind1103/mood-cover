@@ -140,11 +140,11 @@ class ConfigTest {
         Path configPath = tempDir.resolve("config.json");
 
         Files.writeString(configPath, """
-        {
-          "width": 320,
-          "threads": 2
-        }
-        """);
+    {
+      "width": 320,
+      "threads": 2
+    }
+    """);
 
         JsonConfigLoader loader = new JsonConfigLoader(new ObjectMapper());
         ConfigOverrides json = loader.load(configPath);
@@ -155,6 +155,23 @@ class ConfigTest {
 
         assertEquals(4, options.threads());
         assertEquals(320, options.renderConfig().width());
+
+        var result = CliRunner.run(
+                tempDir,
+                null,
+                "--config",
+                configPath.toString(),
+                "--threads",
+                "4",
+                "--height",
+                "48",
+                "--iterations",
+                "120",
+                "--output",
+                "priority.png");
+
+        assertEquals(0, result.exitCode(), result.toString());
+        assertTrue(result.stderr().contains("using 1 thread instead of 4"), result.toString());
     }
 
     private GenerationOptions loadOptions(Path configPath) throws IOException {
