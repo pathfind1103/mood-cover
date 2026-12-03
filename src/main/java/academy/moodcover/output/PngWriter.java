@@ -61,18 +61,23 @@ public class PngWriter {
         }
     }
 
-    private void validateOutputPath(Path outputPath) {
-        Path fileName = outputPath.getFileName();
+    public void validateOutputPath(Path outputPath) {
+        if (outputPath == null) {
+            throw new IllegalArgumentException("Output path must not be null");
+        }
+
+        Path target = outputPath.toAbsolutePath().normalize();
+        Path fileName = target.getFileName();
 
         if (fileName == null || !fileName.toString().endsWith(".png")) {
-            throw new UserInputException("Output file must have a .png extension: %s".formatted(outputPath));
+            throw new UserInputException("Output file must have a .png extension: %s".formatted(target));
         }
 
-        if (Files.isDirectory(outputPath)) {
-            throw new UserInputException("Output path points to a directory: %s".formatted(outputPath));
+        if (Files.isDirectory(target)) {
+            throw new UserInputException("Output path points to a directory: %s".formatted(target));
         }
 
-        Path parent = outputPath.getParent();
+        Path parent = target.getParent();
 
         if (parent == null || !Files.isDirectory(parent)) {
             throw new UserInputException("Output directory does not exist or is inaccessible: %s".formatted(parent));

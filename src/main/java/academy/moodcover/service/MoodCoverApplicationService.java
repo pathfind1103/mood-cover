@@ -57,6 +57,8 @@ public class MoodCoverApplicationService {
 
         GenerationOptions options = configResolver.resolve(cliOverrides, jsonOverrides);
 
+        pngWriter.validateOutputPath(options.outputPath());
+
         if (options.threads() > 1) {
             LOG.warn("Multithreading is not available yet; using 1 thread instead of {}", options.threads());
         }
