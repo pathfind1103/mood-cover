@@ -5,6 +5,9 @@ import academy.moodcover.model.RgbColor;
 /**
  * Накапливает число попаданий и суммы RGB-компонентов для каждого пикселя. Координаты передаются в пикселях, а не в
  * математических единицах.
+ *
+ * <p>Каждая рабочая задача изменяет собственный буфер. Объединение выполняется последовательно после завершения
+ * расчётов.
  */
 public class PixelBuffer {
     private final int width;
@@ -53,6 +56,39 @@ public class PixelBuffer {
         redSums[index] += color.red();
         greenSums[index] += color.green();
         blueSums[index] += color.blue();
+    }
+
+    /**
+     * Добавляет накопленные данные другого буфера в текущий. Размеры буферов должны совпадать. Исходный буфер не
+     * изменяется.
+     *
+     * <p>Во время объединения другие потоки не должны изменять эти буферы.
+     */
+    public void merge(PixelBuffer other) {
+        if (other == null) {
+            throw new IllegalArgumentException("Pixel buffer must not be null");
+        }
+
+        if (other == this) {
+            throw new IllegalArgumentException("Cannot merge a pixel buffer with itself");
+        }
+
+        if (width != other.width || height != other.height) {
+            throw new IllegalArgumentException("Pixel buffer dimensions must match");
+        }
+
+        for (int index = 0; index < hitCounts.length; index++) {
+            long hits = other.hitCounts[index];
+
+            if (hits == 0) {
+                continue;
+            }
+
+            hitCounts[index] += hits;
+            redSums[index] += other.redSums[index];
+            greenSums[index] += other.greenSums[index];
+            blueSums[index] += other.blueSums[index];
+        }
     }
 
     int getWidth() {
