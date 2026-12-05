@@ -171,7 +171,7 @@ class ConfigTest {
                 "priority.png");
 
         assertEquals(0, result.exitCode(), result.toString());
-        assertTrue(result.stderr().contains("using 1 thread instead of 4"), result.toString());
+        assertTrue(result.stderr().contains("Rendering with 4 worker(s)"), result.toString());
     }
 
     private GenerationOptions loadOptions(Path configPath) throws IOException {
