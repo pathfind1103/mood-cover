@@ -50,7 +50,8 @@ public class ConfigResolver {
 
         Variation variation = createVariation(functions);
         List<FlameTransform> transforms = createTransforms(affineParams, variation);
-        Palette palette = PaletteType.fromName(paletteName).create();
+        PaletteType paletteType = PaletteType.fromName(paletteName);
+        Palette palette = paletteType.create();
 
         RenderConfig renderConfig = new RenderConfig(width, height, iterations, transforms, palette);
 
@@ -58,7 +59,9 @@ public class ConfigResolver {
                 renderConfig,
                 choose(cli.seed(), file.seed(), DEFAULT_SEED),
                 choose(cli.threads(), file.threads(), DEFAULT_THREADS),
-                choose(cli.output(), file.output(), DEFAULT_OUTPUT));
+                choose(cli.output(), file.output(), DEFAULT_OUTPUT),
+                functions,
+                paletteType);
     }
 
     private void validateRenderValues(
