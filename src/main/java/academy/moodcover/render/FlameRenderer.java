@@ -6,11 +6,13 @@ import academy.moodcover.palette.Palette;
 import academy.moodcover.transform.FlameTransform;
 import java.awt.image.BufferedImage;
 import java.util.List;
+import java.util.concurrent.CancellationException;
+import java.util.function.LongConsumer;
 import java.util.random.RandomGenerator;
 import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 
-/** Однопоточный рендерер fractal flame с фиксированным бюджетом вычислений. */
+/** Рассчитывает одну траекторию fractal flame с фиксированным бюджетом попыток. */
 public class FlameRenderer {
     private static final Logger LOG = LoggerFactory.getLogger(FlameRenderer.class);
 
@@ -37,14 +39,33 @@ public class FlameRenderer {
         return imageConverter.toImage(buffer);
     }
 
-    /**
-     * Возвращает буфер накопленных попаданий. Первые 20 попыток выполняются сверх основного бюджета. Повторный прогрев
-     * и некорректные шаги расходуют основной бюджет. После его исчерпания возвращается накопленный результат.
-     */
+    /** Использует весь бюджет из конфига и выводит прогресс однопоточного расчёта. */
     public PixelBuffer renderBuffer(RenderConfig config, RandomGenerator random) {
-        int nextProgress = PROGRESS_STEP;
-
         validateArguments(config, random);
+
+        long iterationCount = config.iterationCount();
+
+        return renderBuffer(config, random, iterationCount, createProgressLogger(iterationCount));
+    }
+
+    /**
+     * Рассчитывает отдельную траекторию с указанным бюджетом основных попыток. Первые 20 попыток выполняются
+     * дополнительно. После них повторный прогрев и некорректные шаги расходуют основной бюджет.
+     *
+     * <p>Обработчик прогресса получает число выполненных основных попыток с момента предыдущего уведомления.
+     * Уведомления выполняются в потоке расчёта.
+     */
+    public PixelBuffer renderBuffer(
+            RenderConfig config, RandomGenerator random, long iterationCount, LongConsumer onProgress) {
+        validateArguments(config, random);
+
+        if (iterationCount <= 0) {
+            throw new IllegalArgumentException("Iteration count must be positive");
+        }
+
+        if (onProgress == null) {
+            throw new IllegalArgumentException("Progress handler must not be null");
+        }
 
         PixelBuffer buffer = new PixelBuffer(config.width(), config.height());
         Viewport viewport = new Viewport(config.width(), config.height());
@@ -55,9 +76,17 @@ public class FlameRenderer {
         int warmupRemaining = WARMUP_STEPS;
         boolean encounteredInvalidPoint = false;
 
-        for (long step = -WARMUP_STEPS; step < config.iterationCount(); step++) {
-            if (step >= 0) {
-                nextProgress = logProgress(step, config.iterationCount(), nextProgress);
+        long progressInterval = Math.max(1, iterationCount / FULL_PROGRESS);
+        long reported = 0;
+
+        for (long step = -WARMUP_STEPS; step < iterationCount; step++) {
+            if (Thread.currentThread().isInterrupted()) {
+                throw new CancellationException("Rendering was interrupted");
+            }
+
+            if (step >= 0 && step - reported >= progressInterval) {
+                onProgress.accept(step - reported);
+                reported = step;
             }
 
             FlameTransform transform = transforms.get(random.nextInt(transforms.size()));
@@ -81,7 +110,7 @@ public class FlameRenderer {
             plot(point, colorPosition, config.palette(), viewport, buffer);
         }
 
-        LOG.info("Rendering progress: {}%", FULL_PROGRESS);
+        onProgress.accept(iterationCount - reported);
 
         if (encounteredInvalidPoint) {
             LOG.warn("Non-finite coordinates encountered; trajectories were restarted. "
@@ -118,6 +147,19 @@ public class FlameRenderer {
         int y = viewport.toPixelY(point.y());
 
         buffer.add(x, y, palette.colorAt(colorPosition));
+    }
+
+    private LongConsumer createProgressLogger(long total) {
+        return new LongConsumer() {
+            private long completed;
+            private int nextProgress = PROGRESS_STEP;
+
+            @Override
+            public void accept(long increment) {
+                completed += increment;
+                nextProgress = logProgress(completed, total, nextProgress);
+            }
+        };
     }
 
     private int logProgress(long completed, long total, int nextProgress) {

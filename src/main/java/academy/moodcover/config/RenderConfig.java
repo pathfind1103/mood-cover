@@ -5,8 +5,8 @@ import academy.moodcover.transform.FlameTransform;
 import java.util.List;
 
 /**
- * Настройки рендеринга: размеры изображения, число основных итераций доступные преобразования и палитра. Прогрев
- * выполняется сверх iterationCount.
+ * Настройки изображения, преобразований и общего бюджета основных попыток. Для каждой траектории дополнительно
+ * выполняются первые 20 попыток. Все последующие попытки, включая повторный прогрев, расходуют основной бюджет.
  */
 public record RenderConfig(
         int width, int height, long iterationCount, List<FlameTransform> transforms, Palette palette) {
