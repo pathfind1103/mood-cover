@@ -36,6 +36,8 @@
 
 [Полный отчёт и изображения benchmark](test/benchmark-party.md)
 
+![Результат рендеринга на 8 потоках](test/benchmark-party-8.png)
+
 ## Запуск
 
 Понадобится JDK 25 или 26. Gradle Wrapper входит в репозиторий. В Windows PowerShell используйте `.\gradlew.bat` вместо `./gradlew`.
